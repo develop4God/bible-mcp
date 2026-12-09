@@ -36,12 +36,14 @@ class RecordingService:
         self._record()
         return []
 
-    def get_verse(self, ref, language, version):
+    def get_verse(self, ref, language, version, strong=False):
         self._record()
+        self.strong = strong
         return {"ref": ref}
 
-    def get_verses(self, refs, language, version):
+    def get_verses(self, refs, language, version, strong=False):
         self._record()
+        self.strong = strong
         return [{"ref": ref} for ref in refs]
 
     def validate_reference(self, ref):
@@ -110,3 +112,20 @@ def test_an_invalid_request_reports_its_reason_to_the_client():
                 "get_verse", {"ref": "John 3:16", "language": "en", "version": "NOPE"}
             )
         )
+
+
+@pytest.mark.parametrize(
+    ("tool", "args"),
+    [
+        ("get_verse", {"ref": "A 1:1", "language": "en", "version": "KJV"}),
+        ("get_verses", {"refs": ["A 1:1"], "language": "en", "version": "KJV"}),
+    ],
+)
+def test_strong_is_off_by_default_and_forwarded_when_requested(monkeypatch, tool, args):
+    recorder = RecordingService()
+    monkeypatch.setattr(server, "_service", recorder)
+
+    asyncio.run(mcp.call_tool(tool, args))
+    assert recorder.strong is False
+    asyncio.run(mcp.call_tool(tool, {**args, "strong": True}))
+    assert recorder.strong is True

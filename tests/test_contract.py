@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from bible_mcp.service import BibleServiceError
+
 CHECKOUT = Path(
     os.environ.get("BIBLE_VERSIONS_DIR", Path(__file__).parents[2] / "bible_versions")
 )
@@ -58,3 +60,26 @@ def test_list_versions_covers_ten_languages_and_all_versions(service):
 def test_validate_reference_real_books(service):
     assert service.validate_reference("John 3:16")["valid"] is True
     assert service.validate_reference("Hezekiah 1:1")["valid"] is False
+
+
+def test_strong_returns_numbers_for_a_strong_version_and_plain_text_stays_plain(
+    service,
+):
+    out = service.get_verse("John 3:16", "en", "KJV", strong=True)
+    assert "<S>" not in out["texto"] and "loved<S>25</S>" in out["texto_strong"]
+
+
+def test_strong_numbers_exist_for_an_old_testament_verse(service):
+    out = service.get_verse("Genesis 1:1", "es", "RVR1909", strong=True)
+    assert out["error"] is None and "<S>" in out["texto_strong"]
+
+
+def test_strong_on_a_version_without_strong_data_is_rejected(service):
+    version = next(r for r in service.list_versions("en") if not r["strong"])
+    with pytest.raises(BibleServiceError, match="no Strong's"):
+        service.get_verse("John 3:16", "en", version["version"], strong=True)
+
+
+def test_reversed_range_is_reported_as_invalid(service):
+    out = service.get_verse("John 3:20-16", "en", "KJV")
+    assert out["texto"] is None and "invalid range" in out["error"]

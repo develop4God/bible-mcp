@@ -80,6 +80,43 @@ def test_get_verses_exactly_at_cap_is_allowed(service):
     assert len(service.get_verses(["John 3:16"] * MAX_REFS, "en", "KJV")) == MAX_REFS
 
 
+def test_get_verse_has_no_strong_field_by_default(service):
+    assert "texto_strong" not in service.get_verse("John 3:16", "en", "KJV")
+
+
+def test_get_verse_strong_adds_tagged_text_and_keeps_plain_text(service):
+    out = service.get_verse("John 3:16", "en", "KJV", strong=True)
+    assert out["texto"] == "For God so loved the world"
+    assert (
+        out["texto_strong"]
+        == "For<S>1063</S> God<S>2316</S> so loved<S>25</S> the world"
+    )
+
+
+def test_get_verses_strong_keeps_order_and_per_item_errors(service):
+    plain_ok, missing = service.get_verses(
+        ["John 3:16", "John 9:99"], "en", "KJV", strong=True
+    )
+    assert "<S>" in plain_ok["texto_strong"] and "<S>" not in plain_ok["texto"]
+    assert missing["texto_strong"] is None and "verse not found" in missing["error"]
+
+
+def test_strong_on_a_version_without_strong_data_raises(service, gateway):
+    with pytest.raises(BibleServiceError, match="no Strong's"):
+        service.get_verse("John 3:16", "en", "NIV", strong=True)
+    assert gateway.opened == []  # rejected before any database is opened
+
+
+def test_reversed_range_reports_an_invalid_range_not_a_missing_verse(service):
+    out = service.get_verse("John 3:20-16", "en", "KJV")
+    assert "invalid range" in out["error"] and "verse not found" not in out["error"]
+    assert out["texto"] is None
+
+
+def test_missing_verse_keeps_the_resolver_error(service):
+    assert "verse not found" in service.get_verse("John 9:99", "en", "KJV")["error"]
+
+
 def test_validate_reference_valid(service):
     assert service.validate_reference("John 3:16") == {
         "valid": True,

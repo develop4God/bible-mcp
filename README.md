@@ -44,8 +44,8 @@ to discover valid `language` and `version` values.
 | Tool | Arguments | Returns |
 |---|---|---|
 | `list_versions` | `language?` (e.g. `hi`) | One row per version: `language`, `version`, plus everything `index.json` says (`name`, `strong`, `disclaimer`, ...) |
-| `get_verse` | `ref`, `language`, `version` | `{ref, cita, texto, error}` (+ `disclaimer` when the index has one) |
-| `get_verses` | `refs[]` (1 to 50), `language`, `version` | A list of the same objects, in order; errors are per item |
+| `get_verse` | `ref`, `language`, `version`, `strong?` | `{ref, cita, texto, error}` (+ `texto_strong` when `strong` is true, + `disclaimer` when the index has one) |
+| `get_verses` | `refs[]` (1 to 50), `language`, `version`, `strong?` | A list of the same objects, in order; errors are per item |
 | `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; no database access |
 
 Example, `get_verse("John 3:16", "hi", "HIOV")`:
@@ -54,12 +54,17 @@ Example, `get_verse("John 3:16", "hi", "HIOV")`:
 { "ref": "John 3:16", "cita": "यूहन्ना 3:16", "texto": "“क्योंकि परमेश्‍वर ने जगत से ...", "error": null }
 ```
 
+Strong's numbers: with `strong: true` on a version flagged `strong` in `list_versions` (KJV, RVR1909,
+LBLA), each item also carries `texto_strong`, e.g. `loved<S>25</S> the world<S>2889</S>`. `texto` stays
+plain. Numbers have no `G`/`H` prefix: they are Hebrew for Old Testament books and Greek for New
+Testament books.
+
 Errors:
 
 | Situation | Result |
 |---|---|
-| Verse missing, unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
-| Unknown language or version, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
+| Verse missing, reversed range (`John 3:20-16` → `invalid range`), unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
+| Unknown language or version, `strong` on a version without Strong's data, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
 
 Copyright and attribution: each version's licence text is the `disclaimer` the index carries and
 the server passes it through unchanged. Apps that display a version must follow that version's terms

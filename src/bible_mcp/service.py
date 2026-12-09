@@ -19,7 +19,9 @@ class ParsedRef(NamedTuple):
 
 
 class ResolverLike(Protocol):
-    def resolve_many(self, refs: list[str]) -> list[dict[str, Any]]: ...
+    def resolve_many(
+        self, refs: list[str], keep_strong: bool = False
+    ) -> list[dict[str, Any]]: ...
     def close(self) -> None: ...
 
 
@@ -72,21 +74,45 @@ class BibleService:
         return self._resolvers[key]
 
     def get_verses(
-        self, refs: list[str], language: str, version: str
+        self, refs: list[str], language: str, version: str, strong: bool = False
     ) -> list[dict[str, Any]]:
         if not refs:
             raise BibleServiceError("provide at least one reference")
         if len(refs) > MAX_REFS:
             raise BibleServiceError(f"at most {MAX_REFS} references per call")
         meta = self._version_meta(language, version)
-        results = self._resolver(language, version).resolve_many(refs)
+        if strong and not meta.get("strong"):
+            raise BibleServiceError(f"version {version!r} has no Strong's data")
+        resolver = self._resolver(language, version)
+        results = [self._explain_reversed_range(r) for r in resolver.resolve_many(refs)]
+        if strong:
+            tagged = resolver.resolve_many(refs, keep_strong=True)
+            results = [
+                {**r, "texto_strong": t["texto"]}
+                for r, t in zip(results, tagged, strict=True)
+            ]
         disclaimer = meta.get("disclaimer")
         if disclaimer:
             results = [{**r, "disclaimer": disclaimer} for r in results]
         return results
 
-    def get_verse(self, ref: str, language: str, version: str) -> dict[str, Any]:
-        return self.get_verses([ref], language, version)[0]
+    def get_verse(
+        self, ref: str, language: str, version: str, strong: bool = False
+    ) -> dict[str, Any]:
+        return self.get_verses([ref], language, version, strong)[0]
+
+    def _explain_reversed_range(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Replace the resolver's misleading 'verse not found' for a range like 20-16."""
+        if not result["error"]:
+            return result
+        parsed = self._gateway.parse(result["ref"])
+        if parsed is None or parsed.verse_end >= parsed.verse_start:
+            return result
+        return {
+            **result,
+            "error": f"invalid range: end verse {parsed.verse_end} is before "
+            f"start verse {parsed.verse_start}: {result['ref']!r}",
+        }
 
     def validate_reference(self, ref: str) -> dict[str, Any]:
         parsed = self._gateway.parse(ref)
