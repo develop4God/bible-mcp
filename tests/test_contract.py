@@ -75,11 +75,12 @@ def test_strong_numbers_exist_for_an_old_testament_verse(service):
 
 
 def test_strong_on_a_version_without_strong_data_is_rejected(service):
-    version = next(r for r in service.list_versions("en") if not r["strong"])
+    version = next(r for r in service.list_versions("en") if not r.get("strong"))
     with pytest.raises(BibleServiceError, match="no Strong's"):
         service.get_verse("John 3:16", "en", version["version"], strong=True)
 
 
-def test_reversed_range_is_reported_as_invalid(service):
+def test_reversed_range_is_reported_as_invalid_by_both_tools(service):
     out = service.get_verse("John 3:20-16", "en", "KJV")
     assert out["texto"] is None and "invalid range" in out["error"]
+    assert service.validate_reference("John 3:20-16")["valid"] is False

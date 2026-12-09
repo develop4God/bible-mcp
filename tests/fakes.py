@@ -66,6 +66,8 @@ class FakeGateway:
             return ParsedRef("John", 3, 16, 16)
         if ref == "John 3:20-16":
             return ParsedRef("John", 3, 20, 16)
+        if ref == "Foo 1:5-2":
+            return ParsedRef("Foo", 1, 5, 2)
         if ref == "Foo 1:1":
             return ParsedRef("Foo", 1, 1, 1)
         return None

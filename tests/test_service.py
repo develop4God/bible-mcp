@@ -113,6 +113,16 @@ def test_reversed_range_reports_an_invalid_range_not_a_missing_verse(service):
     assert out["texto"] is None
 
 
+def test_validate_reference_rejects_a_reversed_range_like_get_verse_does(service):
+    out = service.validate_reference("John 3:20-16")
+    assert out["valid"] is False and "invalid range" in out["error"]
+
+
+def test_reversed_range_in_an_unknown_book_reports_the_unknown_book(service):
+    assert "invalid range" not in service.get_verse("Foo 1:5-2", "en", "KJV")["error"]
+    assert "unknown book" in service.validate_reference("Foo 1:5-2")["error"]
+
+
 def test_missing_verse_keeps_the_resolver_error(service):
     assert "verse not found" in service.get_verse("John 9:99", "en", "KJV")["error"]
 

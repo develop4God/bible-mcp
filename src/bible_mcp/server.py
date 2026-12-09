@@ -70,7 +70,11 @@ async def get_verse(
 async def get_verses(
     refs: list[str], language: str, version: str, strong: bool = False
 ) -> list[dict[str, Any]]:
-    """Batch version of get_verse (max 50 references), including the strong option. Errors are reported per item."""
+    """Batch version of get_verse (max 50 references). Errors are reported per item.
+
+    strong=true adds texto_strong to every item (Strong's numbers as <S>n</S> after each word).
+    It is only valid for versions with strong=true in list_versions; any other version fails the
+    whole call. Numbers are Hebrew for Old Testament books and Greek for New Testament books."""
     return await _call(_service.get_verses, refs, language, version, strong)
 
 
