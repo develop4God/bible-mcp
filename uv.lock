@@ -65,7 +65,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bible-resolver", git = "https://github.com/develop4God/bible_versions?rev=f4a821b729b8383bb72a431ae79b19a7c88fb930" },
+    { name = "bible-resolver", git = "https://github.com/develop4God/bible_versions?rev=e95c071252ba0caee7eada375a0561d5e78d23c6" },
     { name = "mcp", extras = ["cli"], specifier = ">=2.3.0" },
 ]
 
@@ -78,7 +78,7 @@ dev = [
 [[package]]
 name = "bible-resolver"
 version = "0.2.0"
-source = { git = "https://github.com/develop4God/bible_versions?rev=f4a821b729b8383bb72a431ae79b19a7c88fb930#f4a821b729b8383bb72a431ae79b19a7c88fb930" }
+source = { git = "https://github.com/develop4God/bible_versions?rev=e95c071252ba0caee7eada375a0561d5e78d23c6#e95c071252ba0caee7eada375a0561d5e78d23c6" }
 
 [[package]]
 name = "cffi"
