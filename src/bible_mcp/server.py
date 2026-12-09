@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-import atexit
+import asyncio
+from collections.abc import AsyncIterator, Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from functools import partial
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -14,30 +18,46 @@ from .service import BibleService, BibleServiceError
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
-mcp = MCPServer("bible-mcp")
 _service = BibleService(ResolverGateway())
-atexit.register(_service.close)
 
 
-# Tools are async on purpose: they then run on the event loop thread, which keeps every SQLite
-# connection opened, used and closed (atexit) in one thread. The work is local and fast.
-def _call(func, *args):
+# All service work runs on ONE worker thread: SQLite connections must be opened, used and closed
+# (see _lifespan) on the same thread, and the blocking work (queries, first-time database download)
+# must stay off the event loop so the server keeps answering pings and cancellations.
+_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="bible-mcp")
+
+
+async def _call[T](func: Callable[..., T], *args: Any) -> T:
     try:
-        return func(*args)
+        return await asyncio.get_running_loop().run_in_executor(
+            _executor, partial(func, *args)
+        )
     except BibleServiceError as exc:
         raise ToolError(str(exc)) from exc
+
+
+@asynccontextmanager
+async def _lifespan(_: MCPServer) -> AsyncIterator[None]:
+    """Close every resolver on the worker thread that opened it, while the loop is still alive."""
+    try:
+        yield
+    finally:
+        await _call(_service.close)
+
+
+mcp = MCPServer("bible-mcp", lifespan=_lifespan)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def list_versions(language: str | None = None) -> list[dict[str, Any]]:
     """List available Bible versions (optionally one language code, e.g. 'hi'), with index metadata."""
-    return _call(_service.list_versions, language)
+    return await _call(_service.list_versions, language)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def get_verse(ref: str, language: str, version: str) -> dict[str, Any]:
     """Resolve an ENGLISH reference (e.g. 'John 3:16', '1 Corinthians 13:4-7') to the native citation and text."""
-    return _call(_service.get_verse, ref, language, version)
+    return await _call(_service.get_verse, ref, language, version)
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -45,13 +65,13 @@ async def get_verses(
     refs: list[str], language: str, version: str
 ) -> list[dict[str, Any]]:
     """Batch version of get_verse (max 50 references). Errors are reported per item."""
-    return _call(_service.get_verses, refs, language, version)
+    return await _call(_service.get_verses, refs, language, version)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def validate_reference(ref: str) -> dict[str, Any]:
     """Check that an English reference parses and its book is known. No database access."""
-    return _call(_service.validate_reference, ref)
+    return await _call(_service.validate_reference, ref)
 
 
 def main() -> None:

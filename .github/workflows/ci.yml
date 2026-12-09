@@ -18,7 +18,13 @@ jobs:
       # that pyproject.toml pins, so code and data always agree.
       - name: Read the pinned bible_versions commit
         id: pin
-        run: echo "rev=$(grep -oP 'rev = "\K[0-9a-f]{40}' pyproject.toml)" >> "$GITHUB_OUTPUT"
+        run: |
+          revs=$(grep -oP 'rev = "\K[0-9a-f]{40}(?=")' pyproject.toml || true)
+          if [ "$(printf '%s\n' "$revs" | grep -c .)" -ne 1 ]; then
+            echo "pyproject.toml must pin bible-resolver to exactly one 40-char commit sha" >&2
+            exit 1
+          fi
+          echo "rev=$revs" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
