@@ -55,17 +55,23 @@ async def list_versions(language: str | None = None) -> list[dict[str, Any]]:
 
 
 @mcp.tool(annotations=READ_ONLY)
-async def get_verse(ref: str, language: str, version: str) -> dict[str, Any]:
-    """Resolve an ENGLISH reference (e.g. 'John 3:16', '1 Corinthians 13:4-7') to the native citation and text."""
-    return await _call(_service.get_verse, ref, language, version)
+async def get_verse(
+    ref: str, language: str, version: str, strong: bool = False
+) -> dict[str, Any]:
+    """Resolve an ENGLISH reference (e.g. 'John 3:16', '1 Corinthians 13:4-7') to the native citation and text.
+
+    strong=true also returns texto_strong with Strong's numbers as <S>n</S> after each word
+    (only versions with strong=true in list_versions). Numbers are Hebrew for Old Testament
+    books and Greek for New Testament books."""
+    return await _call(_service.get_verse, ref, language, version, strong)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def get_verses(
-    refs: list[str], language: str, version: str
+    refs: list[str], language: str, version: str, strong: bool = False
 ) -> list[dict[str, Any]]:
-    """Batch version of get_verse (max 50 references). Errors are reported per item."""
-    return await _call(_service.get_verses, refs, language, version)
+    """Batch version of get_verse (max 50 references), including the strong option. Errors are reported per item."""
+    return await _call(_service.get_verses, refs, language, version, strong)
 
 
 @mcp.tool(annotations=READ_ONLY)

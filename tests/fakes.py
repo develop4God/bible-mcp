@@ -29,16 +29,21 @@ class FakeResolver:
     def __init__(self) -> None:
         self.closed = False
 
-    def resolve(self, ref: str):
+    def resolve(self, ref: str, keep_strong: bool = False):
         if ref == "John 3:16":
-            return ("John 3:16", "For God so loved the world", None)
+            text = (
+                "For<S>1063</S> God<S>2316</S> so loved<S>25</S> the world"
+                if keep_strong
+                else "For God so loved the world"
+            )
+            return ("John 3:16", text, None)
         return (None, None, f"verse not found: '{ref}'")
 
-    def resolve_many(self, refs):
+    def resolve_many(self, refs, keep_strong: bool = False):
         return [
             {"ref": r, "cita": c, "texto": t, "error": e}
             for r in refs
-            for c, t, e in [self.resolve(r)]
+            for c, t, e in [self.resolve(r, keep_strong)]
         ]
 
     def close(self) -> None:
@@ -59,6 +64,8 @@ class FakeGateway:
     def parse(self, ref: str) -> ParsedRef | None:
         if ref == "John 3:16":
             return ParsedRef("John", 3, 16, 16)
+        if ref == "John 3:20-16":
+            return ParsedRef("John", 3, 20, 16)
         if ref == "Foo 1:1":
             return ParsedRef("Foo", 1, 1, 1)
         return None
