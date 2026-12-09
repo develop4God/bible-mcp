@@ -65,6 +65,11 @@ Copyright and attribution: each version's licence text is the `disclaimer` the i
 the server passes it through unchanged. Apps that display a version must follow that version's terms
 (see the `bible_versions` README, including the BibliaTodo credit requirements).
 
+## License
+
+The code in this repository is [MIT](LICENSE). It does not cover the Bible texts: those belong to
+`bible_versions`, and each version keeps its own terms.
+
 ## Design
 
 ```
