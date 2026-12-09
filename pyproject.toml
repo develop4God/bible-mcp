@@ -3,6 +3,8 @@ name = "bible-mcp"
 version = "0.1.0"
 description = "Read-only MCP server exposing the bible_versions verse resolver."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "bible-resolver",
