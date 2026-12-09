@@ -1,0 +1,59 @@
+"""Runs the REAL bible_resolver. Fails on a resolver upgrade that breaks the contract."""
+
+import os
+from pathlib import Path
+
+import pytest
+
+CHECKOUT = Path(
+    os.environ.get("BIBLE_VERSIONS_DIR", Path(__file__).parents[2] / "bible_versions")
+)
+pytestmark = [
+    pytest.mark.contract,
+    pytest.mark.skipif(
+        not (CHECKOUT / "index.json").is_file(), reason="no bible_versions checkout"
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def service():
+    os.environ["BIBLE_VERSIONS_DIR"] = str(CHECKOUT)
+    from bible_mcp.adapter import ResolverGateway
+    from bible_mcp.service import BibleService
+
+    svc = BibleService(ResolverGateway())
+    yield svc
+    svc.close()
+
+
+def test_hindi_john_3_16_uses_native_book_name(service):
+    out = service.get_verse("John 3:16", "hi", "HIOV")
+    assert out["error"] is None
+    assert out["cita"] == "यूहन्ना 3:16" and out["texto"]
+
+
+def test_range_resolves(service):
+    out = service.get_verse("1 Corinthians 13:4-7", "en", "KJV")
+    assert out["cita"] == "1 Corinthians 13:4-7" and out["error"] is None
+
+
+def test_missing_verse_returns_resolver_error(service):
+    out = service.get_verse("John 3:99", "en", "KJV")
+    assert out["texto"] is None and "verse not found" in out["error"]
+
+
+def test_german_joel_versification_shift_is_applied(service):
+    out = service.get_verse("Joel 2:28", "de", "LU17")
+    assert out["error"] is None and out["texto"]
+    assert out["cita"].endswith(" 3:1")  # English Joel 2:28 is Joel 3:1 in LU17
+
+
+def test_list_versions_covers_ten_languages_and_all_versions(service):
+    rows = service.list_versions()
+    assert len({r["language"] for r in rows}) == 10 and len(rows) == 31
+
+
+def test_validate_reference_real_books(service):
+    assert service.validate_reference("John 3:16")["valid"] is True
+    assert service.validate_reference("Hezekiah 1:1")["valid"] is False

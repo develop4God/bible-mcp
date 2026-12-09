@@ -1,0 +1,31 @@
+[project]
+name = "bible-mcp"
+version = "0.1.0"
+description = "Read-only MCP server exposing the bible_versions verse resolver."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "bible-resolver",
+    "mcp[cli]>=2.3.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+bible-resolver = { git = "https://github.com/develop4God/bible_versions", rev = "6abc60ede9177e6cbbdb1842b785e4edb1cafbec" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["contract: runs against the real bible_resolver and a bible_versions checkout"]
+
+[project.scripts]
+bible-mcp = "bible_mcp.server:main"
