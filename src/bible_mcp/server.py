@@ -61,8 +61,8 @@ async def get_verse(
     """Resolve an ENGLISH reference (e.g. 'John 3:16', '1 Corinthians 13:4-7') to the native citation and text.
 
     strong=true also returns texto_strong with Strong's numbers as <S>n</S> after each word
-    (only versions with strong=true in list_versions). Numbers are Hebrew for Old Testament
-    books and Greek for New Testament books."""
+    (only versions with strong=true in list_versions). Tags carry no G/H prefix: the numbers are
+    Hebrew for Old Testament books and Greek for New Testament books."""
     return await _call(_service.get_verse, ref, language, version, strong)
 
 
@@ -70,13 +70,21 @@ async def get_verse(
 async def get_verses(
     refs: list[str], language: str, version: str, strong: bool = False
 ) -> list[dict[str, Any]]:
-    """Batch version of get_verse (max 50 references), including the strong option. Errors are reported per item."""
+    """Batch version of get_verse (max 50 references). Errors are reported per item.
+
+    strong=true adds texto_strong to every item (Strong's numbers as <S>n</S> after each word).
+    It is only valid for versions with strong=true in list_versions; any other version fails the
+    whole call. Tags carry no G/H prefix: the numbers are Hebrew for Old Testament books and
+    Greek for New Testament books."""
     return await _call(_service.get_verses, refs, language, version, strong)
 
 
 @mcp.tool(annotations=READ_ONLY)
 async def validate_reference(ref: str) -> dict[str, Any]:
-    """Check that an English reference parses and its book is known. No database access."""
+    """Check that an English reference parses and its book is known.
+
+    Chapter and verse numbers must start at 1 and a verse range must not be reversed.
+    No database access."""
     return await _call(_service.validate_reference, ref)
 
 

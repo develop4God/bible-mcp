@@ -75,11 +75,28 @@ def test_strong_numbers_exist_for_an_old_testament_verse(service):
 
 
 def test_strong_on_a_version_without_strong_data_is_rejected(service):
-    version = next(r for r in service.list_versions("en") if not r["strong"])
+    version = next(r for r in service.list_versions("en") if not r.get("strong"))
     with pytest.raises(BibleServiceError, match="no Strong's"):
         service.get_verse("John 3:16", "en", version["version"], strong=True)
 
 
-def test_reversed_range_is_reported_as_invalid(service):
-    out = service.get_verse("John 3:20-16", "en", "KJV")
+@pytest.mark.parametrize("ref", ["John 3:0", "John 0:1", "John 3:5-0"])
+def test_chapter_or_verse_zero_is_invalid_for_both_tools(service, ref):
+    out = service.get_verse(ref, "en", "KJV")
+    assert out["texto"] is None and "start at 1" in out["error"]
+    assert service.validate_reference(ref)["valid"] is False
+
+
+@pytest.mark.parametrize(
+    "ref", ["John 3:20-16", "John 3:16-15"]
+)  # 16-15: resolver says "empty"
+def test_reversed_range_is_reported_as_invalid_by_both_tools(service, ref):
+    out = service.get_verse(ref, "en", "KJV")
     assert out["texto"] is None and "invalid range" in out["error"]
+    assert service.validate_reference(ref)["valid"] is False
+
+
+def test_get_verse_names_an_unknown_book_even_when_the_range_is_reversed(service):
+    out = service.get_verse("Hezekiah 1:5-2", "en", "KJV")
+    assert "unknown book" in out["error"]
+    assert "unknown book" in service.validate_reference("Hezekiah 1:5-2")["error"]
