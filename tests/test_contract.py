@@ -94,3 +94,9 @@ def test_reversed_range_is_reported_as_invalid_by_both_tools(service, ref):
     out = service.get_verse(ref, "en", "KJV")
     assert out["texto"] is None and "invalid range" in out["error"]
     assert service.validate_reference(ref)["valid"] is False
+
+
+def test_get_verse_names_an_unknown_book_even_when_the_range_is_reversed(service):
+    out = service.get_verse("Hezekiah 1:5-2", "en", "KJV")
+    assert "unknown book" in out["error"]
+    assert "unknown book" in service.validate_reference("Hezekiah 1:5-2")["error"]
