@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The contract tests run the real resolver against the databases at the SAME commit
+      # that pyproject.toml pins, so code and data always agree.
+      - name: Read the pinned bible_versions commit
+        id: pin
+        run: echo "rev=$(grep -oP 'rev = "\K[0-9a-f]{40}' pyproject.toml)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: develop4God/bible_versions
+          ref: ${{ steps.pin.outputs.rev }}
+          path: bible_versions
+
+      - uses: astral-sh/setup-uv@v6
+
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+        env:
+          BIBLE_VERSIONS_DIR: ${{ github.workspace }}/bible_versions

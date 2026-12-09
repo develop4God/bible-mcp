@@ -27,7 +27,7 @@ Without `BIBLE_VERSIONS_DIR` the resolver downloads and caches databases from `m
 ## Design
 
 `service.py` holds the logic and depends only on the `ResolverGateway` protocol.
-`adapter.py` is the only module that imports `bible_resolver`. `server.py` is a thin FastMCP layer.
+`adapter.py` is the only module that imports `bible_resolver`. `server.py` is a thin MCPServer layer.
 `bible-resolver` is pinned to a commit in `pyproject.toml`; bump it on purpose and run `uv run pytest`
 (the contract tests use the real resolver).
 
