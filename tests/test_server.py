@@ -32,16 +32,41 @@ class RecordingService:
     def _record(self):
         self.threads.append(threading.get_ident())
 
+    def list_versions(self, language=None):
+        self._record()
+        return []
+
     def get_verse(self, ref, language, version):
         self._record()
         return {"ref": ref}
+
+    def get_verses(self, refs, language, version):
+        self._record()
+        return [{"ref": ref} for ref in refs]
+
+    def validate_reference(self, ref):
+        self._record()
+        return {"valid": True}
 
     def close(self):
         self._record()
 
 
-def test_all_service_calls_and_lifespan_close_run_on_one_worker_thread_off_the_event_loop(
-    monkeypatch,
+TOOL_CALLS = {
+    "list_versions": {"language": "en"},
+    "get_verse": {"ref": "A 1:1", "language": "en", "version": "KJV"},
+    "get_verses": {"refs": ["A 1:1"], "language": "en", "version": "KJV"},
+    "validate_reference": {"ref": "A 1:1"},
+}
+
+
+def test_tool_calls_cover_every_registered_tool():
+    assert set(TOOL_CALLS) == V1_TOOLS
+
+
+@pytest.mark.parametrize("tool", sorted(TOOL_CALLS))
+def test_service_calls_and_lifespan_close_run_on_one_worker_thread_off_the_event_loop(
+    monkeypatch, tool
 ):
     """SQLite connections must be opened, used and closed on one thread, and not on the loop thread."""
     recorder = RecordingService()
@@ -50,10 +75,8 @@ def test_all_service_calls_and_lifespan_close_run_on_one_worker_thread_off_the_e
     async def scenario():
         loop_thread = threading.get_ident()
         async with server._lifespan(mcp):  # exiting the lifespan closes the service
-            for ref in ("A 1:1", "B 2:2"):
-                await mcp.call_tool(
-                    "get_verse", {"ref": ref, "language": "en", "version": "KJV"}
-                )
+            for _ in range(2):
+                await mcp.call_tool(tool, TOOL_CALLS[tool])
         return loop_thread
 
     loop_thread = asyncio.run(scenario())

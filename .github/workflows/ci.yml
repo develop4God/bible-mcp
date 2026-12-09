@@ -19,12 +19,12 @@ jobs:
       - name: Read the pinned bible_versions commit
         id: pin
         run: |
-          revs=$(grep -oP 'rev = "\K[0-9a-f]{40}(?=")' pyproject.toml || true)
-          if [ "$(printf '%s\n' "$revs" | grep -c .)" -ne 1 ]; then
-            echo "pyproject.toml must pin bible-resolver to exactly one 40-char commit sha" >&2
+          rev=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["tool"]["uv"]["sources"]["bible-resolver"].get("rev", ""))')
+          if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "pyproject.toml must pin bible-resolver to a 40-char commit sha, got: '$rev'" >&2
             exit 1
           fi
-          echo "rev=$revs" >> "$GITHUB_OUTPUT"
+          echo "rev=$rev" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:

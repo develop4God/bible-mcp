@@ -79,6 +79,8 @@ MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> Resolver
 - `adapter.py` is the only module that imports `bible_resolver`; a resolver upgrade touches one file.
 - All service work runs on one worker thread (SQLite connections must stay on the thread that opened
   them) and resolvers are closed in the server lifespan. The event loop never blocks.
+  Trade-off: calls run one at a time, so a first-time database download delays the calls queued
+  behind it, and a cancelled call still finishes on the worker. Fine for a local, single-client server.
 - `bible-resolver` is pinned to a commit in `pyproject.toml`. CI checks out `bible_versions` at that
   same commit, so code and data always agree. To upgrade: change the pin, `uv lock`, run the tests.
 
