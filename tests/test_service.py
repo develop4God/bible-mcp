@@ -118,6 +118,18 @@ def test_validate_reference_rejects_a_reversed_range_like_get_verse_does(service
     assert out["valid"] is False and "invalid range" in out["error"]
 
 
+@pytest.mark.parametrize(
+    "ref", ["John 3:16", "John 3:16-17"]
+)  # single verse and forward range
+def test_validate_reference_accepts_single_and_forward_ranges(service, ref):
+    assert service.validate_reference(ref)["valid"] is True
+
+
+def test_reversed_range_error_is_per_item_in_a_batch(service):
+    ok, bad = service.get_verses(["John 3:16", "John 3:20-16"], "en", "KJV")
+    assert ok["error"] is None and "invalid range" in bad["error"]
+
+
 def test_reversed_range_in_an_unknown_book_reports_the_unknown_book(service):
     assert service.get_verse("Foo 1:5-2", "en", "KJV")["error"] == (
         "verse not found: 'Foo 1:5-2'"

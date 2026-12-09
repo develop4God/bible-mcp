@@ -61,8 +61,8 @@ async def get_verse(
     """Resolve an ENGLISH reference (e.g. 'John 3:16', '1 Corinthians 13:4-7') to the native citation and text.
 
     strong=true also returns texto_strong with Strong's numbers as <S>n</S> after each word
-    (only versions with strong=true in list_versions). Numbers are Hebrew for Old Testament
-    books and Greek for New Testament books."""
+    (only versions with strong=true in list_versions). Tags carry no G/H prefix: the numbers are
+    Hebrew for Old Testament books and Greek for New Testament books."""
     return await _call(_service.get_verse, ref, language, version, strong)
 
 
@@ -74,7 +74,8 @@ async def get_verses(
 
     strong=true adds texto_strong to every item (Strong's numbers as <S>n</S> after each word).
     It is only valid for versions with strong=true in list_versions; any other version fails the
-    whole call. Numbers are Hebrew for Old Testament books and Greek for New Testament books."""
+    whole call. Tags carry no G/H prefix: the numbers are Hebrew for Old Testament books and
+    Greek for New Testament books."""
     return await _call(_service.get_verses, refs, language, version, strong)
 
 

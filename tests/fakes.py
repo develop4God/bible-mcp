@@ -64,6 +64,8 @@ class FakeGateway:
     def parse(self, ref: str) -> ParsedRef | None:
         if ref == "John 3:16":
             return ParsedRef("John", 3, 16, 16)
+        if ref == "John 3:16-17":
+            return ParsedRef("John", 3, 16, 17)
         if ref == "John 3:20-16":
             return ParsedRef("John", 3, 20, 16)
         if ref == "Foo 1:5-2":
