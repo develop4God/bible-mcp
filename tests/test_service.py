@@ -125,6 +125,24 @@ def test_validate_reference_accepts_single_and_forward_ranges(service, ref):
     assert service.validate_reference(ref)["valid"] is True
 
 
+ZERO_REFS = ["John 3:0", "John 0:1", "John 3:5-0"]
+
+
+@pytest.mark.parametrize("ref", ZERO_REFS)
+def test_validate_reference_rejects_chapter_or_verse_zero(service, ref):
+    out = service.validate_reference(ref)
+    assert out["valid"] is False and "start at 1" in out["error"]
+
+
+@pytest.mark.parametrize("ref", ZERO_REFS)
+def test_get_verse_reports_chapter_or_verse_zero_like_validate_reference(service, ref):
+    out = service.get_verse(ref, "en", "KJV")
+    assert (
+        out["texto"] is None
+        and out["error"] == service.validate_reference(ref)["error"]
+    )
+
+
 def test_reversed_range_error_is_per_item_in_a_batch(service):
     ok, bad = service.get_verses(["John 3:16", "John 3:20-16"], "en", "KJV")
     assert ok["error"] is None and "invalid range" in bad["error"]

@@ -80,6 +80,13 @@ def test_strong_on_a_version_without_strong_data_is_rejected(service):
         service.get_verse("John 3:16", "en", version["version"], strong=True)
 
 
+@pytest.mark.parametrize("ref", ["John 3:0", "John 0:1", "John 3:5-0"])
+def test_chapter_or_verse_zero_is_invalid_for_both_tools(service, ref):
+    out = service.get_verse(ref, "en", "KJV")
+    assert out["texto"] is None and "start at 1" in out["error"]
+    assert service.validate_reference(ref)["valid"] is False
+
+
 @pytest.mark.parametrize(
     "ref", ["John 3:20-16", "John 3:16-15"]
 )  # 16-15: resolver says "empty"

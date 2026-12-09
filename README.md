@@ -46,7 +46,7 @@ to discover valid `language` and `version` values.
 | `list_versions` | `language?` (e.g. `hi`) | One row per version: `language`, `version`, plus everything `index.json` says (`name`, `strong`, `disclaimer`, ...) |
 | `get_verse` | `ref`, `language`, `version`, `strong?` | `{ref, cita, texto, error}` (+ `texto_strong` when `strong` is true, + `disclaimer` when the index has one) |
 | `get_verses` | `refs[]` (1 to 50), `language`, `version`, `strong?` | A list of the same objects, in order; errors are per item |
-| `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; also `valid: false` for a reversed range; no database access |
+| `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; also `valid: false` for chapter or verse 0 and for a reversed range; no database access |
 
 Example, `get_verse("John 3:16", "hi", "HIOV")`:
 
@@ -63,7 +63,7 @@ Errors:
 
 | Situation | Result |
 |---|---|
-| Verse missing, reversed range (`John 3:20-16` → `invalid range`), unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
+| Verse missing, chapter or verse 0 (`John 3:0` → `invalid reference`), reversed range (`John 3:20-16` → `invalid range`), unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
 | Unknown language or version, `strong` on a version without Strong's data, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
 
 Copyright and attribution: each version's licence text is the `disclaimer` the index carries and

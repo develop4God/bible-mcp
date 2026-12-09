@@ -84,7 +84,9 @@ class BibleService:
         if strong and not meta.get("strong"):
             raise BibleServiceError(f"version {version!r} has no Strong's data")
         resolver = self._resolver(language, version)
-        results = [self._explain_reversed_range(r) for r in resolver.resolve_many(refs)]
+        results = [
+            self._explain_invalid_reference(r) for r in resolver.resolve_many(refs)
+        ]
         if strong:
             tagged = resolver.resolve_many(refs, keep_strong=True)
             results = [
@@ -101,8 +103,8 @@ class BibleService:
     ) -> dict[str, Any]:
         return self.get_verses([ref], language, version, strong)[0]
 
-    def _explain_reversed_range(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Replace the resolver's misleading 'verse not found' for a range like 20-16.
+    def _explain_invalid_reference(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Replace the resolver's misleading 'verse not found' for refs like 3:0 or 20-16.
 
         An unknown book keeps the resolver's own error: that is the first thing to fix.
         """
@@ -111,7 +113,7 @@ class BibleService:
         parsed = self._gateway.parse(result["ref"])
         if parsed is None or not self._gateway.knows_book(parsed.book):
             return result
-        message = _reversed_range_error(parsed, result["ref"])
+        message = _reference_error(parsed, result["ref"])
         return {**result, "error": message} if message else result
 
     def validate_reference(self, ref: str) -> dict[str, Any]:
@@ -120,7 +122,7 @@ class BibleService:
             return _validation(False, None, f"could not parse reference: {ref!r}")
         if not self._gateway.knows_book(parsed.book):
             return _validation(False, parsed, f"unknown book: {parsed.book!r}")
-        if message := _reversed_range_error(parsed, ref):
+        if message := _reference_error(parsed, ref):
             return _validation(False, parsed, message)
         return _validation(True, parsed, None)
 
@@ -130,7 +132,10 @@ class BibleService:
             resolver.close()
 
 
-def _reversed_range_error(parsed: ParsedRef, ref: str) -> str | None:
+def _reference_error(parsed: ParsedRef, ref: str) -> str | None:
+    """Why a parsed reference can never resolve, or None. Shared by both tools."""
+    if min(parsed.chapter, parsed.verse_start, parsed.verse_end) < 1:
+        return f"invalid reference: chapter and verse numbers start at 1: {ref!r}"
     if parsed.verse_end >= parsed.verse_start:
         return None
     return (
