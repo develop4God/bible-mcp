@@ -18,13 +18,14 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def service():
-    os.environ["BIBLE_VERSIONS_DIR"] = str(CHECKOUT)
     from bible_mcp.adapter import ResolverGateway
     from bible_mcp.service import BibleService
 
-    svc = BibleService(ResolverGateway())
-    yield svc
-    svc.close()
+    with pytest.MonkeyPatch.context() as mp:  # restores the environment for later tests
+        mp.setenv("BIBLE_VERSIONS_DIR", str(CHECKOUT))
+        svc = BibleService(ResolverGateway())
+        yield svc
+        svc.close()
 
 
 def test_hindi_john_3_16_uses_native_book_name(service):

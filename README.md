@@ -2,37 +2,106 @@
 
 Read-only [MCP](https://modelcontextprotocol.io) server over the
 [`bible_versions`](https://github.com/develop4God/bible_versions) verse resolver.
-Resolves English references (`John 3:16`, `1 Corinthians 13:4-7`) to the native-language
-citation and verse text in any shipped Bible database.
+It turns an **English** reference (`John 3:16`, `1 Corinthians 13:4-7`) into the native-language
+citation and verse text from any shipped Bible database (10 languages, 31 versions), so an agent
+quotes verses from the databases instead of from memory.
+
+- Read-only: no tool writes anything. All four tools carry `readOnlyHint`.
+- No logic of its own: book names, sanitizing and versification shifts all come from the resolver.
+- Local stdio server. A hosted API is a separate, later project.
+
+## Requirements
+
+- Python 3.12+ and [uv](https://docs.astral.sh/uv/)
+- Either a local checkout of `bible_versions` (recommended, works offline) or network access to
+  `raw.githubusercontent.com` (the resolver then downloads and caches databases, hash-checked)
+
+## Install and register with Claude Code
+
+```bash
+git clone https://github.com/develop4God/bible-mcp
+cd bible-mcp && uv sync
+
+# available in every project (user scope):
+claude mcp add --scope user bible \
+  -e BIBLE_VERSIONS_DIR=/path/to/bible_versions \
+  -- uv run --directory /path/to/bible-mcp bible-mcp
+
+claude mcp get bible        # should say: Connected
+```
+
+Tools then appear as `mcp__bible__*`. Remove with `claude mcp remove bible -s user`.
+
+| Variable | Meaning |
+|---|---|
+| `BIBLE_VERSIONS_DIR` | Path to a `bible_versions` checkout. Databases are read in place. Unset: download from `main` into `~/.cache/bible_resolver/`. |
 
 ## Tools
 
-| Tool | Purpose |
-|---|---|
-| `list_versions(language?)` | Languages and versions from `index.json`, with its metadata (disclaimer, Strong's). |
-| `get_verse(ref, language, version)` | One reference: native citation and text, or an `error`. |
-| `get_verses(refs, language, version)` | Batch (max 50); errors are reported per item. |
-| `validate_reference(ref)` | Does the reference parse and is the book known? No database access. |
+All references are **English** book names, whatever the target language is. Use `list_versions`
+to discover valid `language` and `version` values.
 
-## Run
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_versions` | `language?` (e.g. `hi`) | One row per version: `language`, `version`, plus everything `index.json` says (`name`, `strong`, `disclaimer`, ...) |
+| `get_verse` | `ref`, `language`, `version` | `{ref, cita, texto, error}` (+ `disclaimer` when the index has one) |
+| `get_verses` | `refs[]` (1 to 50), `language`, `version` | A list of the same objects, in order; errors are per item |
+| `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; no database access |
 
-```bash
-uv sync
-BIBLE_VERSIONS_DIR=/path/to/bible_versions uv run bible-mcp   # stdio
-claude mcp add bible -e BIBLE_VERSIONS_DIR=/path/to/bible_versions -- uv run --directory /path/to/bible-mcp bible-mcp
+Example, `get_verse("John 3:16", "hi", "HIOV")`:
+
+```json
+{ "ref": "John 3:16", "cita": "यूहन्ना 3:16", "texto": "“क्योंकि परमेश्‍वर ने जगत से ...", "error": null }
 ```
 
-Without `BIBLE_VERSIONS_DIR` the resolver downloads and caches databases from `main`.
+Errors:
+
+| Situation | Result |
+|---|---|
+| Verse missing, unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
+| Unknown language or version, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
+
+Copyright and attribution: each version's licence text is the `disclaimer` the index carries and
+the server passes it through unchanged. Apps that display a version must follow that version's terms
+(see the `bible_versions` README, including the BibliaTodo credit requirements).
 
 ## Design
 
-`service.py` holds the logic and depends only on the `ResolverGateway` protocol.
-`adapter.py` is the only module that imports `bible_resolver`. `server.py` is a thin FastMCP layer.
-`bible-resolver` is pinned to a commit in `pyproject.toml`; bump it on purpose and run `uv run pytest`
-(the contract tests use the real resolver).
+```
+MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> ResolverGateway (protocol)
+                                                                              |
+                                                          adapter.py (only importer of bible_resolver)
+                                                                              |
+                                                    bible_resolver  -->  bible_versions databases
+```
 
-## Test
+- `service.py` depends only on the `ResolverGateway` protocol, so tests use an in-memory fake.
+- `adapter.py` is the only module that imports `bible_resolver`; a resolver upgrade touches one file.
+- All service work runs on one worker thread (SQLite connections must stay on the thread that opened
+  them) and resolvers are closed in the server lifespan. The event loop never blocks.
+  Trade-off: calls run one at a time, so a first-time database download delays the calls queued
+  behind it, and a cancelled call still finishes on the worker. Fine for a local, single-client server.
+- `bible-resolver` is pinned to a commit in `pyproject.toml`. CI checks out `bible_versions` at that
+  same commit, so code and data always agree. To upgrade: change the pin, `uv lock`, run the tests.
+  That guarantee covers CI and `BIBLE_VERSIONS_DIR` checkouts only: without it the resolver
+  downloads from `main` (the URL is fixed inside `bible_resolver`) and verifies each file against
+  `main`'s `index.json`, so a schema change on `main` can outrun the pinned code. Prefer a checkout.
+
+## Development
 
 ```bash
-uv run pytest && uv run ruff check . && uv run ruff format --check .
+uv run ruff format . && uv run ruff check . && uv run pytest
 ```
+
+The contract tests (`tests/test_contract.py`) run the real resolver and need a `bible_versions`
+checkout: set `BIBLE_VERSIONS_DIR`, or keep it next to this repo as `../bible_versions`. They skip
+when none is found. CI runs them on every push and pull request.
+
+## Troubleshooting
+
+| Symptom | Likely cause |
+|---|---|
+| `claude mcp get bible` says Failed | Wrong `--directory`, or `uv` not on the PATH of the client; run the registered command by hand |
+| `unknown version ... for language ...` | Check `list_versions`; Filipino is `fil`, not `tl` |
+| First call is slow or fails offline | No `BIBLE_VERSIONS_DIR`, so the resolver is downloading; set it or warm the cache once online |
+| `No module named 'mcp.server.fastmcp'` | An old checkout; this server uses the `mcp` 2.x `MCPServer` API |

@@ -29,3 +29,6 @@ markers = ["contract: runs against the real bible_resolver and a bible_versions 
 
 [project.scripts]
 bible-mcp = "bible_mcp.server:main"
+
+[tool.ruff]
+extend-exclude = ["bible_versions"]  # CI checks out the pinned data repo here
