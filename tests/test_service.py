@@ -119,7 +119,9 @@ def test_validate_reference_rejects_a_reversed_range_like_get_verse_does(service
 
 
 def test_reversed_range_in_an_unknown_book_reports_the_unknown_book(service):
-    assert "invalid range" not in service.get_verse("Foo 1:5-2", "en", "KJV")["error"]
+    assert service.get_verse("Foo 1:5-2", "en", "KJV")["error"] == (
+        "verse not found: 'Foo 1:5-2'"
+    )
     assert "unknown book" in service.validate_reference("Foo 1:5-2")["error"]
 
 

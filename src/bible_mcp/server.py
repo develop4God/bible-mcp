@@ -80,7 +80,7 @@ async def get_verses(
 
 @mcp.tool(annotations=READ_ONLY)
 async def validate_reference(ref: str) -> dict[str, Any]:
-    """Check that an English reference parses and its book is known. No database access."""
+    """Check that an English reference parses, its book is known and its verse range is not reversed. No database access."""
     return await _call(_service.validate_reference, ref)
 
 

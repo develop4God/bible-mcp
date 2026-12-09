@@ -80,7 +80,10 @@ def test_strong_on_a_version_without_strong_data_is_rejected(service):
         service.get_verse("John 3:16", "en", version["version"], strong=True)
 
 
-def test_reversed_range_is_reported_as_invalid_by_both_tools(service):
-    out = service.get_verse("John 3:20-16", "en", "KJV")
+@pytest.mark.parametrize(
+    "ref", ["John 3:20-16", "John 3:16-15"]
+)  # 16-15: resolver says "empty"
+def test_reversed_range_is_reported_as_invalid_by_both_tools(service, ref):
+    out = service.get_verse(ref, "en", "KJV")
     assert out["texto"] is None and "invalid range" in out["error"]
-    assert service.validate_reference("John 3:20-16")["valid"] is False
+    assert service.validate_reference(ref)["valid"] is False

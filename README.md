@@ -46,7 +46,7 @@ to discover valid `language` and `version` values.
 | `list_versions` | `language?` (e.g. `hi`) | One row per version: `language`, `version`, plus everything `index.json` says (`name`, `strong`, `disclaimer`, ...) |
 | `get_verse` | `ref`, `language`, `version`, `strong?` | `{ref, cita, texto, error}` (+ `texto_strong` when `strong` is true, + `disclaimer` when the index has one) |
 | `get_verses` | `refs[]` (1 to 50), `language`, `version`, `strong?` | A list of the same objects, in order; errors are per item |
-| `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; no database access |
+| `validate_reference` | `ref` | `{valid, book, chapter, verse_start, verse_end, error}`; also `valid: false` for a reversed range; no database access |
 
 Example, `get_verse("John 3:16", "hi", "HIOV")`:
 
