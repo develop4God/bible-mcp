@@ -83,6 +83,9 @@ MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> Resolver
   behind it, and a cancelled call still finishes on the worker. Fine for a local, single-client server.
 - `bible-resolver` is pinned to a commit in `pyproject.toml`. CI checks out `bible_versions` at that
   same commit, so code and data always agree. To upgrade: change the pin, `uv lock`, run the tests.
+  That guarantee covers CI and `BIBLE_VERSIONS_DIR` checkouts only: without it the resolver
+  downloads from `main` (the URL is fixed inside `bible_resolver`) and verifies each file against
+  `main`'s `index.json`, so a schema change on `main` can outrun the pinned code. Prefer a checkout.
 
 ## Development
 
