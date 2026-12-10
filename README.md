@@ -113,6 +113,12 @@ The contract tests (`tests/test_contract.py`) run the real resolver and need a `
 checkout: set `BIBLE_VERSIONS_DIR`, or keep it next to this repo as `../bible_versions`. They skip
 when none is found. CI runs them on every push and pull request.
 
+## Releasing
+
+Bump `version` in `pyproject.toml` (and `uv lock`) and merge to `main`. The `Release` workflow then
+creates the `vX.Y.Z` tag and a GitHub release with generated notes. It skips a version that already
+has a release, and can be run by hand from the Actions tab.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
