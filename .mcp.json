@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "bible": {
+      "command": "uv",
+      "args": ["run", "bible-mcp"]
+    }
+  }
+}
