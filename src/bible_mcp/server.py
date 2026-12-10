@@ -15,6 +15,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from . import adapter
 from .adapter import ResolverGateway
 from .service import BibleService, BibleServiceError
 
@@ -92,7 +93,7 @@ async def validate_reference(ref: str) -> dict[str, Any]:
 
 def _warn_if_unpinned_data() -> None:
     """Without a checkout the resolver downloads from `main`, which can outrun the pinned code."""
-    if not os.environ.get("BIBLE_VERSIONS_DIR"):
+    if not os.environ.get("BIBLE_VERSIONS_DIR") and adapter.DATA_REF == "main":
         logging.getLogger("bible_mcp").warning(
             "BIBLE_VERSIONS_DIR is not set: Bible data is downloaded from bible_versions `main`, "
             "not the commit this server is pinned to. Set it to a checkout for matching data."

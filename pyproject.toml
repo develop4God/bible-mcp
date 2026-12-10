@@ -16,7 +16,7 @@ requires = ["uv_build>=0.12.3,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-bible-resolver = { git = "https://github.com/develop4God/bible_versions", rev = "e95c071252ba0caee7eada375a0561d5e78d23c6" }
+bible-resolver = { git = "https://github.com/develop4God/bible_versions", rev = "f5b35d339919f753949f7aab9e1fd2294c6760d3" }
 
 [dependency-groups]
 dev = [
