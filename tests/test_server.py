@@ -133,6 +133,7 @@ def test_strong_is_off_by_default_and_forwarded_when_requested(monkeypatch, tool
 
 def test_startup_warns_when_data_is_not_pinned_to_a_checkout(monkeypatch, caplog):
     monkeypatch.delenv("BIBLE_VERSIONS_DIR", raising=False)
+    monkeypatch.setattr(server.adapter, "DATA_REF", "main")
     server._warn_if_unpinned_data()
     assert "BIBLE_VERSIONS_DIR is not set" in caplog.text
 
