@@ -129,3 +129,15 @@ def test_strong_is_off_by_default_and_forwarded_when_requested(monkeypatch, tool
     assert recorder.strong is False
     asyncio.run(mcp.call_tool(tool, {**args, "strong": True}))
     assert recorder.strong is True
+
+
+def test_startup_warns_when_data_is_not_pinned_to_a_checkout(monkeypatch, caplog):
+    monkeypatch.delenv("BIBLE_VERSIONS_DIR", raising=False)
+    server._warn_if_unpinned_data()
+    assert "BIBLE_VERSIONS_DIR is not set" in caplog.text
+
+
+def test_startup_is_silent_with_a_checkout(monkeypatch, caplog):
+    monkeypatch.setenv("BIBLE_VERSIONS_DIR", "/x")
+    server._warn_if_unpinned_data()
+    assert caplog.text == ""
