@@ -7,16 +7,14 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    "bible-resolver",
+    # The ONE pin: code and data. CI, uv.lock and the runtime data ref all read this commit.
+    "bible-resolver @ git+https://github.com/develop4God/bible_versions@f5b35d339919f753949f7aab9e1fd2294c6760d3",
     "mcp[cli]>=2.3.0",
 ]
 
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13.0"]
 build-backend = "uv_build"
-
-[tool.uv.sources]
-bible-resolver = { git = "https://github.com/develop4God/bible_versions", rev = "f5b35d339919f753949f7aab9e1fd2294c6760d3" }
 
 [dependency-groups]
 dev = [

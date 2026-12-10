@@ -1,5 +1,7 @@
 """In-memory ResolverGateway used to test BibleService without databases."""
 
+import re
+
 from bible_mcp.service import ParsedRef
 
 INDEX = {
@@ -28,6 +30,7 @@ INDEX = {
 class FakeResolver:
     def __init__(self) -> None:
         self.closed = False
+        self.calls: list[tuple[list[str], bool]] = []
 
     def resolve(self, ref: str, keep_strong: bool = False):
         if ref == "John 3:16":
@@ -40,6 +43,7 @@ class FakeResolver:
         return (None, None, f"verse not found: '{ref}'")
 
     def resolve_many(self, refs, keep_strong: bool = False):
+        self.calls.append((list(refs), keep_strong))
         return [
             {"ref": r, "cita": c, "texto": t, "error": e}
             for r in refs
@@ -51,7 +55,9 @@ class FakeResolver:
 
 
 class FakeGateway:
-    def __init__(self) -> None:
+    def __init__(self, index: object = INDEX) -> None:
+        self.index = index
+        self.books_error: Exception | None = None
         self.opened: list[tuple[str, str]] = []
         self.resolvers: list[FakeResolver] = []
 
@@ -82,7 +88,12 @@ class FakeGateway:
         return None
 
     def knows_book(self, name: str) -> bool:
+        if self.books_error:
+            raise self.books_error
         return name == "John"
 
-    def load_index(self) -> dict:
-        return INDEX
+    def load_index(self):
+        return self.index
+
+    def strip_strong(self, text: str) -> str:
+        return re.sub(r"<S>\d+</S>", "", text)
