@@ -186,3 +186,15 @@ def test_close_closes_every_cached_resolver_and_is_repeatable(service, gateway):
     service.close()
     service.close()
     assert all(r.closed for r in gateway.resolvers)
+
+
+def test_version_matches_case_insensitively_and_opens_the_canonical_name(
+    service, gateway
+):
+    service.get_verse("John 3:16", "EN", "kjv")
+    assert gateway.opened == [("en", "KJV")]
+
+
+def test_empty_language_is_an_error_not_all_languages(service):
+    with pytest.raises(BibleServiceError, match="unknown language"):
+        service.list_versions("")

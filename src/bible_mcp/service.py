@@ -49,23 +49,24 @@ class BibleService:
         languages = self._languages()
         if language is not None and language.lower() not in languages:
             raise BibleServiceError(f"unknown language: {language!r}")
-        selected = [language.lower()] if language else list(languages)
+        selected = [language.lower()] if language is not None else list(languages)
         return [
             {"language": lang, "version": version, **meta}
             for lang in selected
             for version, meta in languages[lang]["versions"].items()
         ]
 
-    def _version_meta(self, language: str, version: str) -> dict[str, Any]:
+    def _version_meta(self, language: str, version: str) -> tuple[str, dict[str, Any]]:
+        """Canonical version name and its metadata; versions match case-insensitively."""
         entry = self._languages().get(language.lower())
         if entry is None:
             raise BibleServiceError(f"unknown language: {language!r}")
-        meta = entry["versions"].get(version)
-        if meta is None:
-            raise BibleServiceError(
-                f"unknown version {version!r} for language {language!r}"
-            )
-        return meta
+        for name, meta in entry["versions"].items():
+            if name.lower() == version.lower():
+                return name, meta
+        raise BibleServiceError(
+            f"unknown version {version!r} for language {language!r}"
+        )
 
     def _resolver(self, language: str, version: str) -> ResolverLike:
         key = (language.lower(), version)
@@ -80,7 +81,7 @@ class BibleService:
             raise BibleServiceError("provide at least one reference")
         if len(refs) > MAX_REFS:
             raise BibleServiceError(f"at most {MAX_REFS} references per call")
-        meta = self._version_meta(language, version)
+        version, meta = self._version_meta(language, version)
         if strong and not meta.get("strong"):
             raise BibleServiceError(f"version {version!r} has no Strong's data")
         resolver = self._resolver(language, version)
