@@ -198,3 +198,47 @@ def test_version_matches_case_insensitively_and_opens_the_canonical_name(
 def test_empty_language_is_an_error_not_all_languages(service):
     with pytest.raises(BibleServiceError, match="unknown language"):
         service.list_versions("")
+
+
+def test_strong_queries_the_database_once_per_batch(service, gateway):
+    service.get_verses(["John 3:16", "John 9:99"], "en", "KJV", strong=True)
+    assert gateway.resolvers[0].calls == [(["John 3:16", "John 9:99"], True)]
+
+
+def test_an_unavailable_book_list_keeps_the_resolver_error_instead_of_failing_the_batch(
+    service, gateway
+):
+    gateway.books_error = BibleServiceError("book list unavailable: offline")
+    ok, reversed_range = service.get_verses(["John 3:16", "John 3:20-16"], "en", "KJV")
+    assert ok["error"] is None
+    assert "verse not found" in reversed_range["error"]
+
+
+def test_validate_reference_still_reports_an_unavailable_book_list(service, gateway):
+    gateway.books_error = BibleServiceError("book list unavailable: offline")
+    with pytest.raises(BibleServiceError, match="book list unavailable"):
+        service.validate_reference("John 3:16")
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        [],
+        {},
+        {"languages": []},
+        {"languages": {"en": {"name": "English"}}},
+        {"languages": {"en": {"versions": []}}},
+    ],
+)
+def test_a_malformed_index_is_a_service_error(index):
+    with pytest.raises(BibleServiceError, match="malformed"):
+        BibleService(FakeGateway(index)).list_versions()
+
+
+def test_a_malformed_index_is_retried_on_the_next_call():
+    gateway = FakeGateway({})
+    service = BibleService(gateway)
+    with pytest.raises(BibleServiceError):
+        service.list_versions()
+    gateway.index = FakeGateway().index
+    assert service.list_versions("hi")[0]["version"] == "HIOV"

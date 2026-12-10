@@ -100,3 +100,20 @@ def test_get_verse_names_an_unknown_book_even_when_the_range_is_reversed(service
     out = service.get_verse("Hezekiah 1:5-2", "en", "KJV")
     assert "unknown book" in out["error"]
     assert "unknown book" in service.validate_reference("Hezekiah 1:5-2")["error"]
+
+
+@pytest.mark.parametrize(
+    ("ref", "language", "version"),
+    [
+        ("John 3:16", "en", "KJV"),
+        ("Genesis 1:1-5", "en", "KJV"),
+        ("Psalms 23:1-6", "es", "RVR1909"),
+        ("Romans 8:28-39", "es", "LBLA"),
+    ],
+)
+def test_plain_text_derived_from_strong_text_matches_the_resolvers_plain_text(
+    service, ref, language, version
+):
+    plain = service.get_verse(ref, language, version)
+    tagged = service.get_verse(ref, language, version, strong=True)
+    assert plain["error"] is None and tagged["texto"] == plain["texto"]

@@ -34,7 +34,7 @@ Tools then appear as `mcp__bible__*`. Remove with `claude mcp remove bible -s us
 
 | Variable | Meaning |
 |---|---|
-| `BIBLE_VERSIONS_DIR` | Path to a `bible_versions` checkout. Databases are read in place. Unset: download from `main` into `~/.cache/bible_resolver/`. |
+| `BIBLE_VERSIONS_DIR` | Path to a `bible_versions` checkout. Databases are read in place. Unset: download from the pinned commit into `~/.cache/bible_resolver/`. |
 
 ## Tools
 
@@ -87,16 +87,22 @@ MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> Resolver
 
 - `service.py` depends only on the `ResolverGateway` protocol, so tests use an in-memory fake.
 - `adapter.py` is the only module that imports `bible_resolver`; a resolver upgrade touches one file.
-- All service work runs on one worker thread (SQLite connections must stay on the thread that opened
-  them) and resolvers are closed in the server lifespan. The event loop never blocks.
-  Trade-off: calls run one at a time, so a first-time database download delays the calls queued
-  behind it, and a cancelled call still finishes on the worker. Fine for a local, single-client server.
+- `server.create_server(service)` is the composition root; `main()` wires the real gateway.
+- Threads: everything that touches a resolver (`get_verse`, `get_verses`, close) runs on ONE `db`
+  thread (SQLite connections must stay on the thread that opened them); `list_versions` and
+  `validate_reference` run on a separate `io` pool, so they still answer while a first-time database
+  download is queued. The event loop never blocks. A cancelled call still finishes on its thread.
+- Tools return typed results (`VerseResult`, `ValidationResult`), so clients get an output schema.
+- With `strong`, each reference is queried once: the plain text is derived from the tagged text
+  (a contract test checks it matches the resolver's own plain text).
+- A malformed index is a tool error. If the book list is unavailable, `get_verses` keeps the
+  resolver's per-item error instead of failing the whole batch.
 - `bible-resolver` is pinned to a commit in `pyproject.toml`. CI checks out `bible_versions` at that
-  same commit, so code and data always agree. To upgrade: change the pin, `uv lock`, run the tests.
-  That guarantee covers CI and `BIBLE_VERSIONS_DIR` checkouts only: without it the resolver
-  downloads from `main` (the URL is fixed inside `bible_resolver`) and verifies each file against
-  `main`'s `index.json`, so a schema change on `main` can outrun the pinned code. Prefer a checkout. Once the pin includes `BIBLE_VERSIONS_REF` support, the server sets it to the
-  pinned commit automatically, so downloads match the code too.
+  same commit, so code and data always agree. Without `BIBLE_VERSIONS_DIR`, the server sets
+  `BIBLE_VERSIONS_REF` to the installed resolver commit (or to `_pin.PINNED_COMMIT` when the install
+  has no git metadata), so downloaded databases and the index match the code too.
+  To upgrade: change the pin in `pyproject.toml` AND `src/bible_mcp/_pin.py` (a test checks they
+  match), `uv lock`, run the tests.
 
 ## Development
 

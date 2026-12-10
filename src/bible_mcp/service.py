@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple, Protocol
+import threading
+from typing import Any, NamedTuple, NotRequired, Protocol, TypedDict
 
 MAX_REFS = 50
 
@@ -16,6 +17,24 @@ class ParsedRef(NamedTuple):
     chapter: int
     verse_start: int
     verse_end: int
+
+
+class VerseResult(TypedDict):
+    ref: str
+    cita: str | None
+    texto: str | None
+    error: str | None
+    texto_strong: NotRequired[str | None]
+    disclaimer: NotRequired[str]
+
+
+class ValidationResult(TypedDict):
+    valid: bool
+    book: str | None
+    chapter: int | None
+    verse_start: int | None
+    verse_end: int | None
+    error: str | None
 
 
 class ResolverLike(Protocol):
@@ -32,18 +51,24 @@ class ResolverGateway(Protocol):
     def parse(self, ref: str) -> ParsedRef | None: ...
     def knows_book(self, name: str) -> bool: ...
     def load_index(self) -> dict[str, Any]: ...
+    def strip_strong(self, text: str) -> str: ...
 
 
 class BibleService:
+    """Thread-safe for index and book lookups; resolver methods (get_verse(s), close) must all run
+    on one thread, because SQLite connections stay on the thread that opened them."""
+
     def __init__(self, gateway: ResolverGateway) -> None:
         self._gateway = gateway
-        self._index: dict[str, Any] | None = None
+        self._languages_cache: dict[str, Any] | None = None
+        self._index_lock = threading.Lock()
         self._resolvers: dict[tuple[str, str], ResolverLike] = {}
 
     def _languages(self) -> dict[str, Any]:
-        if self._index is None:
-            self._index = self._gateway.load_index()
-        return self._index["languages"]
+        with self._index_lock:
+            if self._languages_cache is None:
+                self._languages_cache = _checked_languages(self._gateway.load_index())
+            return self._languages_cache
 
     def list_versions(self, language: str | None = None) -> list[dict[str, Any]]:
         languages = self._languages()
@@ -76,7 +101,7 @@ class BibleService:
 
     def get_verses(
         self, refs: list[str], language: str, version: str, strong: bool = False
-    ) -> list[dict[str, Any]]:
+    ) -> list[VerseResult]:
         if not refs:
             raise BibleServiceError("provide at least one reference")
         if len(refs) > MAX_REFS:
@@ -84,40 +109,57 @@ class BibleService:
         version, meta = self._version_meta(language, version)
         if strong and not meta.get("strong"):
             raise BibleServiceError(f"version {version!r} has no Strong's data")
-        resolver = self._resolver(language, version)
-        results = [
-            self._explain_invalid_reference(r) for r in resolver.resolve_many(refs)
-        ]
-        if strong:
-            tagged = resolver.resolve_many(refs, keep_strong=True)
-            results = [
-                {**r, "texto_strong": t["texto"]}
-                for r, t in zip(results, tagged, strict=True)
-            ]
+        # One query per reference: with strong, the plain text is derived from the tagged text.
+        raw = self._resolver(language, version).resolve_many(refs, keep_strong=strong)
         disclaimer = meta.get("disclaimer")
-        if disclaimer:
-            results = [{**r, "disclaimer": disclaimer} for r in results]
+        results: list[VerseResult] = []
+        for item in raw:
+            result: VerseResult = self._explain_invalid_reference(
+                {
+                    "ref": item["ref"],
+                    "cita": item["cita"],
+                    "texto": item["texto"],
+                    "error": item["error"],
+                }
+            )
+            if strong:
+                tagged = result["texto"]
+                result["texto_strong"] = tagged
+                result["texto"] = (
+                    self._gateway.strip_strong(tagged) if tagged is not None else None
+                )
+            if disclaimer:
+                result["disclaimer"] = disclaimer
+            results.append(result)
         return results
 
     def get_verse(
         self, ref: str, language: str, version: str, strong: bool = False
-    ) -> dict[str, Any]:
+    ) -> VerseResult:
         return self.get_verses([ref], language, version, strong)[0]
 
-    def _explain_invalid_reference(self, result: dict[str, Any]) -> dict[str, Any]:
+    def _explain_invalid_reference(self, result: VerseResult) -> VerseResult:
         """Replace the resolver's misleading 'verse not found' for refs like 3:0 or 20-16.
 
-        An unknown book keeps the resolver's own error: that is the first thing to fix.
+        An unknown book keeps the resolver's own error: that is the first thing to fix. This only
+        improves a message, so an unavailable book list keeps the resolver's error too, instead of
+        failing the whole batch.
         """
         if not result["error"]:
             return result
         parsed = self._gateway.parse(result["ref"])
-        if parsed is None or not self._gateway.knows_book(parsed.book):
+        if parsed is None:
+            return result
+        try:
+            known = self._gateway.knows_book(parsed.book)
+        except BibleServiceError:
+            return result
+        if not known:
             return result
         message = _reference_error(parsed, result["ref"])
         return {**result, "error": message} if message else result
 
-    def validate_reference(self, ref: str) -> dict[str, Any]:
+    def validate_reference(self, ref: str) -> ValidationResult:
         parsed = self._gateway.parse(ref)
         if parsed is None:
             return _validation(False, None, f"could not parse reference: {ref!r}")
@@ -145,9 +187,22 @@ def _reference_error(parsed: ParsedRef, ref: str) -> str | None:
     )
 
 
+def _checked_languages(index: Any) -> dict[str, Any]:
+    """The index's languages, after checking the shape every method relies on."""
+    languages = index.get("languages") if isinstance(index, dict) else None
+    if not isinstance(languages, dict) or not all(
+        isinstance(entry, dict) and isinstance(entry.get("versions"), dict)
+        for entry in languages.values()
+    ):
+        raise BibleServiceError(
+            "version index is malformed: expected languages.<code>.versions"
+        )
+    return languages
+
+
 def _validation(
     valid: bool, parsed: ParsedRef | None, error: str | None
-) -> dict[str, Any]:
+) -> ValidationResult:
     return {
         "valid": valid,
         "book": parsed.book if parsed else None,

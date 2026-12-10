@@ -7,10 +7,14 @@ import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from bible_mcp import server
-from bible_mcp.server import mcp
-from bible_mcp.service import BibleServiceError
+from bible_mcp.server import create_server
+from bible_mcp.service import BibleService, BibleServiceError
+from tests.fakes import FakeGateway
 
 V1_TOOLS = {"list_versions", "get_verse", "get_verses", "validate_reference"}
+DB_TOOLS = {"get_verse", "get_verses"}
+
+mcp = create_server(BibleService(FakeGateway()))
 
 
 def test_server_registers_exactly_the_v1_tools():
@@ -21,6 +25,10 @@ def test_server_registers_exactly_the_v1_tools():
 def test_every_tool_is_marked_read_only():
     tools = asyncio.run(mcp.list_tools())
     assert all(t.annotations and t.annotations.read_only_hint is True for t in tools)
+
+
+def verse(ref):
+    return {"ref": ref, "cita": ref, "texto": "t", "error": None}
 
 
 class RecordingService:
@@ -39,16 +47,23 @@ class RecordingService:
     def get_verse(self, ref, language, version, strong=False):
         self._record()
         self.strong = strong
-        return {"ref": ref}
+        return verse(ref)
 
     def get_verses(self, refs, language, version, strong=False):
         self._record()
         self.strong = strong
-        return [{"ref": ref} for ref in refs]
+        return [verse(ref) for ref in refs]
 
     def validate_reference(self, ref):
         self._record()
-        return {"valid": True}
+        return {
+            "valid": True,
+            "book": "A",
+            "chapter": 1,
+            "verse_start": 1,
+            "verse_end": 1,
+            "error": None,
+        }
 
     def close(self):
         self._record()
@@ -66,25 +81,63 @@ def test_tool_calls_cover_every_registered_tool():
     assert set(TOOL_CALLS) == V1_TOOLS
 
 
-@pytest.mark.parametrize("tool", sorted(TOOL_CALLS))
-def test_service_calls_and_lifespan_close_run_on_one_worker_thread_off_the_event_loop(
-    monkeypatch, tool
-):
-    """SQLite connections must be opened, used and closed on one thread, and not on the loop thread."""
-    recorder = RecordingService()
-    monkeypatch.setattr(server, "_service", recorder)
+def run_with_lifespan(app, calls):
+    """Run tool calls inside the server lifespan; exiting it closes the service."""
 
     async def scenario():
-        loop_thread = threading.get_ident()
-        async with server._lifespan(mcp):  # exiting the lifespan closes the service
-            for _ in range(2):
-                await mcp.call_tool(tool, TOOL_CALLS[tool])
-        return loop_thread
+        async with app.settings.lifespan(app):
+            for tool, args in calls:
+                await app.call_tool(tool, args)
+        return threading.get_ident()
 
-    loop_thread = asyncio.run(scenario())
-    assert len(recorder.threads) == 3
+    return asyncio.run(scenario())
+
+
+def test_resolver_calls_and_close_run_on_one_worker_thread_off_the_event_loop():
+    """SQLite connections must be opened, used and closed on one thread, not the loop thread."""
+    recorder = RecordingService()
+    app = create_server(recorder)
+    calls = [(t, TOOL_CALLS[t]) for t in sorted(DB_TOOLS)] * 2
+    loop_thread = run_with_lifespan(app, calls)
+    assert len(recorder.threads) == len(calls) + 1  # + close
     assert len(set(recorder.threads)) == 1
     assert loop_thread not in recorder.threads
+
+
+@pytest.mark.parametrize("tool", sorted(V1_TOOLS - DB_TOOLS))
+def test_index_tools_run_off_the_event_loop_and_off_the_database_thread(tool):
+    """list_versions and validate_reference must answer while a database download is queued."""
+    recorder = RecordingService()
+    app = create_server(recorder)
+    loop_thread = run_with_lifespan(
+        app, [("get_verse", TOOL_CALLS["get_verse"]), (tool, TOOL_CALLS[tool])]
+    )
+    db_thread, index_thread, close_thread = recorder.threads
+    assert db_thread == close_thread != index_thread
+    assert loop_thread not in recorder.threads
+
+
+def test_index_tools_answer_while_the_database_thread_is_busy():
+    release = threading.Event()
+
+    class SlowDb(RecordingService):
+        def get_verse(self, *args):
+            release.wait(5)
+            return verse("x")
+
+    app = create_server(SlowDb())
+
+    async def scenario():
+        slow = asyncio.ensure_future(
+            app.call_tool("get_verse", TOOL_CALLS["get_verse"])
+        )
+        await asyncio.wait_for(
+            app.call_tool("list_versions", {"language": "en"}), timeout=2
+        )
+        release.set()
+        await slow
+
+    asyncio.run(scenario())
 
 
 def test_call_turns_a_service_error_into_a_tool_error_with_the_same_message():
@@ -92,7 +145,7 @@ def test_call_turns_a_service_error_into_a_tool_error_with_the_same_message():
         raise BibleServiceError("unknown version 'NOPE'")
 
     with pytest.raises(ToolError) as info:
-        asyncio.run(server._call(failing))
+        asyncio.run(server._call(None, failing))
     assert str(info.value) == "unknown version 'NOPE'"
     assert isinstance(info.value.__cause__, BibleServiceError)
 
@@ -102,7 +155,7 @@ def test_call_lets_unexpected_errors_propagate_unchanged():
         raise RuntimeError("boom")
 
     with pytest.raises(RuntimeError, match="boom"):
-        asyncio.run(server._call(broken))
+        asyncio.run(server._call(None, broken))
 
 
 def test_an_invalid_request_reports_its_reason_to_the_client():
@@ -121,13 +174,13 @@ def test_an_invalid_request_reports_its_reason_to_the_client():
         ("get_verses", {"refs": ["A 1:1"], "language": "en", "version": "KJV"}),
     ],
 )
-def test_strong_is_off_by_default_and_forwarded_when_requested(monkeypatch, tool, args):
+def test_strong_is_off_by_default_and_forwarded_when_requested(tool, args):
     recorder = RecordingService()
-    monkeypatch.setattr(server, "_service", recorder)
+    app = create_server(recorder)
 
-    asyncio.run(mcp.call_tool(tool, args))
+    asyncio.run(app.call_tool(tool, args))
     assert recorder.strong is False
-    asyncio.run(mcp.call_tool(tool, {**args, "strong": True}))
+    asyncio.run(app.call_tool(tool, {**args, "strong": True}))
     assert recorder.strong is True
 
 
@@ -142,3 +195,9 @@ def test_startup_is_silent_with_a_checkout(monkeypatch, caplog):
     monkeypatch.setenv("BIBLE_VERSIONS_DIR", "/x")
     server._warn_if_unpinned_data()
     assert caplog.text == ""
+
+
+def test_tools_publish_output_schemas():
+    tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
+    for name in ("get_verse", "validate_reference"):
+        assert "error" in tools[name].output_schema["properties"]
