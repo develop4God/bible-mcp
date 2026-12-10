@@ -95,7 +95,8 @@ MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> Resolver
   same commit, so code and data always agree. To upgrade: change the pin, `uv lock`, run the tests.
   That guarantee covers CI and `BIBLE_VERSIONS_DIR` checkouts only: without it the resolver
   downloads from `main` (the URL is fixed inside `bible_resolver`) and verifies each file against
-  `main`'s `index.json`, so a schema change on `main` can outrun the pinned code. Prefer a checkout.
+  `main`'s `index.json`, so a schema change on `main` can outrun the pinned code. Prefer a checkout. Once the pin includes `BIBLE_VERSIONS_REF` support, the server sets it to the
+  pinned commit automatically, so downloads match the code too.
 
 ## Development
 

@@ -13,6 +13,7 @@ from bible_resolver import (
     DatabaseIntegrityError,
     DatabaseNotFoundError,
     VerseResolver,
+    books_sot,
     database_path,
     load_books_sot,
     parse_en_ref,
@@ -22,9 +23,8 @@ from .service import BibleServiceError, ParsedRef
 
 # Own constants: the resolver's equivalents are not public API. The resolver downloads databases
 # from `main` too, so without BIBLE_VERSIONS_DIR index and data track `main`, not the pinned rev.
-INDEX_URL = (
-    "https://raw.githubusercontent.com/develop4God/bible_versions/main/index.json"
-)
+DATA_REF = getattr(books_sot, "DATA_REF", "main")  # older resolvers always use main
+INDEX_URL = f"https://raw.githubusercontent.com/develop4God/bible_versions/{DATA_REF}/index.json"
 FETCH_TIMEOUT = 10
 
 
