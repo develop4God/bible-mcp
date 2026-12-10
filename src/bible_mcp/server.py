@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -88,7 +90,20 @@ async def validate_reference(ref: str) -> dict[str, Any]:
     return await _call(_service.validate_reference, ref)
 
 
+def _warn_if_unpinned_data() -> None:
+    """Without a checkout the resolver downloads from `main`, which can outrun the pinned code."""
+    if not os.environ.get("BIBLE_VERSIONS_DIR"):
+        logging.getLogger("bible_mcp").warning(
+            "BIBLE_VERSIONS_DIR is not set: Bible data is downloaded from bible_versions `main`, "
+            "not the commit this server is pinned to. Set it to a checkout for matching data."
+        )
+
+
 def main() -> None:
+    logging.basicConfig(
+        level=logging.WARNING
+    )  # stderr; stdout is the MCP stdio channel
+    _warn_if_unpinned_data()
     mcp.run()
 
 

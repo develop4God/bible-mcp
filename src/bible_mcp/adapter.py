@@ -8,10 +8,24 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from bible_resolver import VerseResolver, database_path, load_books_sot, parse_en_ref
-from bible_resolver.books_sot import FETCH_TIMEOUT, RAW_BASE
+from bible_resolver import (
+    BooksSotError,
+    DatabaseIntegrityError,
+    DatabaseNotFoundError,
+    VerseResolver,
+    database_path,
+    load_books_sot,
+    parse_en_ref,
+)
 
-from .service import ParsedRef
+from .service import BibleServiceError, ParsedRef
+
+# Own constants: the resolver's equivalents are not public API. The resolver downloads databases
+# from `main` too, so without BIBLE_VERSIONS_DIR index and data track `main`, not the pinned rev.
+INDEX_URL = (
+    "https://raw.githubusercontent.com/develop4God/bible_versions/main/index.json"
+)
+FETCH_TIMEOUT = 10
 
 
 class ResolverGateway:
@@ -21,7 +35,12 @@ class ResolverGateway:
         self._books: dict[str, int] | None = None
 
     def open(self, language: str, version: str) -> VerseResolver:
-        return VerseResolver(str(database_path(language, version)), language=language)
+        try:
+            return VerseResolver(
+                str(database_path(language, version)), language=language
+            )
+        except (DatabaseNotFoundError, DatabaseIntegrityError) as exc:
+            raise BibleServiceError(f"database unavailable: {exc}") from exc
 
     def parse(self, ref: str) -> ParsedRef | None:
         parsed = parse_en_ref(ref)
@@ -29,14 +48,20 @@ class ResolverGateway:
 
     def knows_book(self, name: str) -> bool:
         if self._books is None:
-            self._books = load_books_sot()
+            try:
+                self._books = load_books_sot()
+            except (BooksSotError, OSError) as exc:
+                raise BibleServiceError(f"book list unavailable: {exc}") from exc
         return name in self._books
 
     def load_index(self) -> dict[str, Any]:
         checkout = os.environ.get("BIBLE_VERSIONS_DIR")
-        if checkout:
-            return json.loads((Path(checkout).expanduser() / "index.json").read_bytes())
-        with urllib.request.urlopen(
-            f"{RAW_BASE}/index.json", timeout=FETCH_TIMEOUT
-        ) as resp:
-            return json.loads(resp.read())
+        try:
+            if checkout:
+                data = (Path(checkout).expanduser() / "index.json").read_bytes()
+            else:
+                with urllib.request.urlopen(INDEX_URL, timeout=FETCH_TIMEOUT) as resp:
+                    data = resp.read()
+            return json.loads(data)
+        except (OSError, ValueError) as exc:
+            raise BibleServiceError(f"version index unavailable: {exc}") from exc

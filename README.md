@@ -64,7 +64,7 @@ Errors:
 | Situation | Result |
 |---|---|
 | Verse missing, chapter or verse 0 (`John 3:0` → `invalid reference`), reversed range (`John 3:20-16` → `invalid range`), unparseable reference, unknown book | Returned in the item's `error` field, `texto` is `null` (never blank text) |
-| Unknown language or version, `strong` on a version without Strong's data, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
+| Unknown language or version (both matched case-insensitively), unreachable index or database (reason included), `strong` on a version without Strong's data, empty batch, more than 50 references | Tool error with the reason, e.g. `unknown version 'NOPE' for language 'en'` |
 
 Copyright and attribution: each version's licence text is the `disclaimer` the index carries and
 the server passes it through unchanged. Apps that display a version must follow that version's terms
