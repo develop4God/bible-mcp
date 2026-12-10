@@ -97,12 +97,11 @@ MCP client --stdio--> server.py (thin tools) --> service.py (logic) --> Resolver
   (a contract test checks it matches the resolver's own plain text).
 - A malformed index is a tool error. If the book list is unavailable, `get_verses` keeps the
   resolver's per-item error instead of failing the whole batch.
-- `bible-resolver` is pinned to a commit in `pyproject.toml`. CI checks out `bible_versions` at that
-  same commit, so code and data always agree. Without `BIBLE_VERSIONS_DIR`, the server sets
-  `BIBLE_VERSIONS_REF` to the installed resolver commit (or to `_pin.PINNED_COMMIT` when the install
-  has no git metadata), so downloaded databases and the index match the code too.
-  To upgrade: change the pin in `pyproject.toml` AND `src/bible_mcp/_pin.py` (a test checks they
-  match), `uv lock`, run the tests.
+- One pin: the `bible-resolver @ git+...@<sha>` dependency in `pyproject.toml`. CI checks out
+  `bible_versions` at that commit, so code and data always agree. Without `BIBLE_VERSIONS_DIR`, the
+  server sets `BIBLE_VERSIONS_REF` to that commit (read from the installed resolver, else from this
+  package's own metadata), so downloaded databases and the index match the code too.
+  To upgrade: change the sha in `pyproject.toml`, `uv lock`, run the tests.
 
 ## Development
 
